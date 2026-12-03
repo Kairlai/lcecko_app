@@ -731,6 +731,8 @@ if rezim == "🛒 Objednávka pro zákazníka":
         
         poznamka = st.text_input("Poznámka pro kurýra (alergie, zvonek, patro...):", key="input_poznamka").strip()
         
+        st.info("🚗 **Doprava po Plzni a do 20 km ZDARMA.** Rozvážíme i do vzdálenějších obcí nad 20 km s příplatkem za dopravu (přesnou cenu vám potvrdíme předem podle vaší adresy).")
+        
         st.divider()
         
         st.markdown(f"""
