@@ -88,10 +88,10 @@ st.markdown("""
         margin-bottom: 20px;
     }
     
-    /* Zaoblené rohy a jednotná výška fotek produktů (styl Deni Candle) */
+    /* Zaoblené rohy a jednotná výška fotek produktů */
     [data-testid="stImage"] img {
         border-radius: 10px;
-        max-height: 200px;
+        max-height: 240px;
         object-fit: cover;
         box-shadow: 0 2px 8px rgba(0,0,0,0.06);
     }
@@ -137,12 +137,12 @@ přes objednávkový formulář L-Céčka právě dorazila nová objednávka!
 Zákazník: {jmeno} {prijmeni}
 Telefon: {telefon}
 E-mail: {email_zakaznika}
-Adresa pro kurýra: {adresa}
+Adresa / Doručení: {adresa}
 Poznámka pro kurýra / alergie: {poznamka if poznamka else '-'}
 
 Menu / Program: {program}
 Varianta / Délka: {delka}
-Od kdy doručovat: {datum_od}
+Od kdy doručovat / Datum: {datum_od}
 Celková cena k úhradě: {cena:,.0f} Kč
 
 Objednávku si můžete detailně zkontrolovat v dispečinku aplikace.
@@ -176,9 +176,10 @@ def nacti_nastaveni():
     vychozi = {
         "snidane": True, 
         "cukrovi": True, 
-        "zakazkova": True, 
+        "zakazkova": True,
+        "poukazy": True,
         "min_ks_catering": 1,
-        "bezici_text": "🎄 Přijímáme objednávky na Vánoční cukroví do 31.10.2026! 🎄 Dotazy / Mimořádné přání: 775 045 554 nebo formulář na www.l-cecko.cz"
+        "bezici_text": "🥗 Doprava po Plzni a do 20 km ZDARMA! Nad 20 km rozvážíme s individuálním příplatkem dle adresy. 🚗 Dotazy / Mimořádné přání: 775 045 554 nebo www.l-cecko.cz"
     }
     if not GITHUB_TOKEN or not GITHUB_REPO:
         if not os.path.exists(SETTINGS_PATH):
@@ -353,14 +354,14 @@ def vygeneruj_html_uctenku(id_obj, jmeno, prijmeni, adresa, telefon, program, de
             
             <div class="section-title">Údaje zákazníka</div>
             <div class="info-row"><span>Zákazník:</span> <strong>{jmeno} {prijmeni}</strong></div>
-            <div class="info-row"><span>Adresa:</span> <strong>{adresa}</strong></div>
+            <div class="info-row"><span>Doručení:</span> <strong>{adresa}</strong></div>
             <div class="info-row"><span>Telefon:</span> <strong>{telefon}</strong></div>
             <br>
             
             <div class="section-title">Souhrn objednávky</div>
-            <div class="info-row"><span>Program:</span> <strong>{program}</strong></div>
+            <div class="info-row"><span>Program / Položka:</span> <strong>{program}</strong></div>
             <div class="info-row"><span>Varianta:</span> <strong>{delka}</strong></div>
-            <div class="info-row"><span>Start rozvozu:</span> <strong>{datum}</strong></div>
+            <div class="info-row"><span>Termín:</span> <strong>{datum}</strong></div>
             
             <div class="total-box">
                 <span style="font-size: 14px; color: #666; text-transform: uppercase;">Celkem k úhradě</span>
@@ -455,6 +456,8 @@ if rezim == "🛒 Objednávka pro zákazníka":
                 st.session_state[k] = 0
         if "cukrovi_vaha" in st.session_state:
             st.session_state["cukrovi_vaha"] = 1.0
+        if "poukaz_ks" in st.session_state:
+            st.session_state["poukaz_ks"] = 1
         st.session_state["need_clear_form"] = False
 
     bezici_text = nastaveni_app.get("bezici_text", "")
@@ -518,6 +521,8 @@ if rezim == "🛒 Objednávka pro zákazníka":
             moznosti_kategorii.append("Snídaňové balíčky")
         if nastaveni_app.get("cukrovi", True):
             moznosti_kategorii.append("Vánoční cukroví")
+        if nastaveni_app.get("poukazy", True):
+            moznosti_kategorii.append("🎁 Dárkové poukazy")
             
         kategorie = st.radio("Kategorie nabídky:", moznosti_kategorii, horizontal=True)
         
@@ -552,7 +557,7 @@ if rezim == "🛒 Objednávka pro zákazníka":
             if min_ks_catering > 1:
                 st.info(f"💡 Minimální celkový odběr pro catering je **{min_ks_catering} ks/kg** (můžete libovolně kombinovat různé položky).")
             
-            # KATALOG SLANÉHO (Položka, Cena, Název fotky ve složce obrazky/)
+            # KATALOG SLANÉHO
             katalog_slane = {
                 "Kanapky": {"cena": 30, "foto": f"{DIR_OBRAZKY}/kanapky.jpg"},
                 "Obložené chlebíčky": {"cena": 45, "foto": f"{DIR_OBRAZKY}/chlebicky.jpg"},
@@ -623,7 +628,6 @@ if rezim == "🛒 Objednávka pro zákazníka":
                     foto = info["foto"]
                     
                     with col:
-                        # 1. Čítač množství (styl Deni Candle)
                         ks = st.number_input(
                             f"🥪 {polozka} ({cena} {jednotka})", 
                             min_value=0, 
@@ -632,13 +636,12 @@ if rezim == "🛒 Objednávka pro zákazníka":
                             step=1, 
                             key=f"slane_{idx}"
                         )
-                        # 2. Fotka přímo pod čítačem
                         if foto and os.path.exists(foto):
                             st.image(foto, use_container_width=True)
                         else:
                             st.caption("📷 *Foto připravujeme*")
                             
-                        st.write("") # decentní mezera mezi položkami
+                        st.write("")
                         
                         if ks > 0:
                             vybrane_polozky.append(f"{ks}x {polozka}")
@@ -699,17 +702,52 @@ if rezim == "🛒 Objednávka pro zákazníka":
             delka_trvani = f"{vaha_kg} kg"
             cena_za_jednotku = int(1400 * vaha_kg)
 
-        min_dny = 3 if kategorie == "Zakázková výroba / Catering" else 2
-        min_datum = (datetime.today() + timedelta(days=min_dny)).date()
-        
-        datum_od = st.date_input(
-            "Požadované datum doručení / od:", 
-            value=min_datum, 
-            min_value=min_datum
-        )
+        elif kategorie == "🎁 Dárkové poukazy":
+            st.markdown("### 🎁 Elektronický dárkový poukaz L-Céčko")
+            st.write("Ideální dárek na krabičkovou stravu nebo catering. Poukaz vám po úhradě zašleme elektronicky na váš e-mail.")
+            
+            hodnoty_poukazu = {
+                "500 Kč": 500,
+                "1 000 Kč": 1000,
+                "2 000 Kč": 2000,
+                "5 000 Kč": 5000
+            }
+            hodnota_poukaz = st.radio("Vyberte hodnotu poukazu:", list(hodnoty_poukazu.keys()), horizontal=True)
+            hodnota_num = hodnoty_poukazu[hodnota_poukaz]
+            
+            # Zobrazení obrázku poukazu (podporuje poukaz_500.jpg ... poukaz_5000.jpg nebo obecný poukaz.jpg)
+            specificke_foto = f"{DIR_OBRAZKY}/poukaz_{hodnota_num}.jpg"
+            obecne_foto = f"{DIR_OBRAZKY}/poukaz.jpg"
+            if os.path.exists(specificke_foto):
+                st.image(specificke_foto, use_container_width=True)
+            elif os.path.exists(obecne_foto):
+                st.image(obecne_foto, use_container_width=True)
+            else:
+                st.caption("🖼️ *Náhled poukazu připravujeme*")
+                
+            pocet_poukazu = st.number_input("Počet poukazů (ks):", min_value=1, max_value=20, value=1, step=1, key="poukaz_ks")
+            vybrany_program = f"Dárkový poukaz {hodnota_poukaz}"
+            delka_trvani = f"{pocet_poukazu} ks (elektronicky)"
+            cena_za_jednotku = hodnota_num * pocet_poukazu
+
+        # Datum rozvozu zobrazujeme jen u fyzických objednávek (ne u elektronického poukazu)
+        if kategorie != "🎁 Dárkové poukazy":
+            min_dny = 3 if kategorie == "Zakázková výroba / Catering" else 2
+            min_datum = (datetime.today() + timedelta(days=min_dny)).date()
+            
+            datum_od = st.date_input(
+                "Požadované datum doručení / od:", 
+                value=min_datum, 
+                min_value=min_datum
+            )
+        else:
+            datum_od = datetime.today().date()
 
     with col_user:
-        st.subheader("2. Doručovací údaje & Platba")
+        if kategorie == "🎁 Dárkové poukazy":
+            st.subheader("2. Kontaktní údaje & Platba")
+        else:
+            st.subheader("2. Doručovací údaje & Platba")
         
         col_jmeno, col_prijmeni = st.columns(2)
         jmeno = col_jmeno.text_input("Jméno *", key="input_jmeno").strip()
@@ -719,19 +757,24 @@ if rezim == "🛒 Objednávka pro zákazníka":
         telefon = col_tel.text_input("Telefonní číslo *", key="input_telefon").strip()
         email = col_email.text_input("E-mail *", key="input_email").strip()
         
-        st.markdown("<p style='font-size: 14px; font-weight: bold; margin-bottom: 0;'>Adresa pro kurýra</p>", unsafe_allow_html=True)
-        
-        col_ulice, col_cp = st.columns([2, 1])
-        ulice = col_ulice.text_input("Ulice (případně obec) *", key="input_ulice").strip()
-        cp = col_cp.text_input("Číslo popisné *", key="input_cp").strip()
-        
-        col_mesto, col_mesto_psc = st.columns([2, 1])
-        mesto = col_mesto.text_input("Město *", value="Plzeň", key="input_mesto").strip()
-        psc = col_mesto_psc.text_input("PSČ (nepovinné):", key="input_psc").strip()
-        
-        poznamka = st.text_input("Poznámka pro kurýra (alergie, zvonek, patro...):", key="input_poznamka").strip()
-        
-        st.info("🚗 **Doprava po Plzni a do 20 km ZDARMA.** Rozvážíme i do vzdálenějších obcí nad 20 km s příplatkem za dopravu (přesnou cenu vám potvrdíme předem podle vaší adresy).")
+        if kategorie == "🎁 Dárkové poukazy":
+            st.info("📧 Poukaz odešleme elektronicky na výše uvedený e-mail po připsání platby.")
+            poznamka = st.text_input("Poznámka k objednávce (nepovinné):", key="input_poznamka").strip()
+            ulice, cp, mesto, psc = "", "", "", ""
+        else:
+            st.markdown("<p style='font-size: 14px; font-weight: bold; margin-bottom: 0;'>Adresa pro kurýra</p>", unsafe_allow_html=True)
+            
+            col_ulice, col_cp = st.columns([2, 1])
+            ulice = col_ulice.text_input("Ulice (případně obec) *", key="input_ulice").strip()
+            cp = col_cp.text_input("Číslo popisné *", key="input_cp").strip()
+            
+            col_mesto, col_mesto_psc = st.columns([2, 1])
+            mesto = col_mesto.text_input("Město *", value="Plzeň", key="input_mesto").strip()
+            psc = col_mesto_psc.text_input("PSČ (nepovinné):", key="input_psc").strip()
+            
+            poznamka = st.text_input("Poznámka pro kurýra (alergie, zvonek, patro...):", key="input_poznamka").strip()
+            
+            st.info("🚗 **Doprava po Plzni a do 20 km ZDARMA.** Rozvážíme i do vzdálenějších obcí nad 20 km s příplatkem za dopravu (přesnou cenu vám potvrdíme předem podle vaší adresy).")
         
         st.divider()
         
@@ -744,7 +787,10 @@ if rezim == "🛒 Objednávka pro zákazníka":
         """, unsafe_allow_html=True)
         
         if st.button("Odeslat a vygenerovat QR platbu", type="primary", use_container_width=True):
-            if not all([jmeno, prijmeni, telefon, email, ulice, cp, mesto]):
+            je_poukaz = (kategorie == "🎁 Dárkové poukazy")
+            if je_poukaz and not all([jmeno, prijmeni, telefon, email]):
+                st.warning("⚠️ Prosím, vyplňte jméno, příjmení, telefon a e-mail pro zaslání poukazu.")
+            elif not je_poukaz and not all([jmeno, prijmeni, telefon, email, ulice, cp, mesto]):
                 st.warning("⚠️ Prosím, vyplňte všechny osobní údaje a celou adresu.")
             elif kategorie == "Zakázková výroba / Catering" and cena_za_jednotku == 0:
                 st.warning("⚠️ Vyberte prosím alespoň 1 položku ze slaného nebo sladkého občerstvení.")
@@ -752,9 +798,12 @@ if rezim == "🛒 Objednávka pro zákazníka":
                 min_k = int(nastaveni_app.get('min_ks_catering', 1))
                 st.error(f"❌ Minimální celkový odběr pro catering je {min_k} ks/kg (máte vybráno {celkem_ks_catering}). Prosím, přidejte další položky.")
             else:
-                with st.spinner('Odesílám objednávku do kuchyně... 👩‍🍳'):
-                    psc_text = f", {psc}" if psc else ""
-                    adresa_komplet = f"{ulice} {cp}, {mesto}{psc_text}"
+                with st.spinner('Odesílám objednávku... 👩‍🍳'):
+                    if je_poukaz:
+                        adresa_komplet = "Elektronicky (E-mail)"
+                    else:
+                        psc_text = f", {psc}" if psc else ""
+                        adresa_komplet = f"{ulice} {cp}, {mesto}{psc_text}"
                     
                     nove_id = 1 if df_orders.empty else int(df_orders["ID"].max()) + 1
                     nova_objednavka = pd.DataFrame([{
@@ -801,7 +850,7 @@ if rezim == "🛒 Objednávka pro zákazníka":
                     else:
                         st.error("❌ Chyba při ukládání objednávky na GitHub. Zkuste to prosím znovu.")
 
-    # --- VIDEO V DOLNÍ ČÁSTI ZÁKAZNICKÉ STRÁNKY (OPRAVA PROBLIKÁVÁNÍ) ---
+    # --- VIDEO V DOLNÍ ČÁSTI ZÁKAZNICKÉ STRÁNKY ---
     st.divider()
     st.markdown(
         """
@@ -994,7 +1043,10 @@ else:
 
             if not df_orders.empty:
                 vybrany_den_kuryr = st.date_input("Rozvozy na den:", value=datetime.today(), key="kuryr_den")
-                df_kuryr = df_orders[df_orders["Datum_Od"] == vybrany_den_kuryr.strftime("%Y-%m-%d")].copy()
+                df_kuryr = df_orders[
+                    (df_orders["Datum_Od"] == vybrany_den_kuryr.strftime("%Y-%m-%d")) &
+                    (df_orders["Adresa"] != "Elektronicky (E-mail)")
+                ].copy()
                 
                 if not df_kuryr.empty:
                     adresy = df_kuryr["Adresa"].dropna().tolist()
@@ -1045,6 +1097,7 @@ else:
             zobrazovat_zakazkova = st.checkbox("Zobrazovat sekci 'Zakázková výroba / Catering' pro zákazníky", value=nastaveni_app.get("zakazkova", True))
             zobrazovat_snidane = st.checkbox("Zobrazovat sekci 'Snídaňové balíčky' pro zákazníky", value=nastaveni_app.get("snidane", True))
             zobrazovat_cukrovi = st.checkbox("Zobrazovat sekci 'Vánoční cukroví' pro zákazníky", value=nastaveni_app.get("cukrovi", True))
+            zobrazovat_poukazy = st.checkbox("Zobrazovat sekci 'Dárkové poukazy' pro zákazníky", value=nastaveni_app.get("poukazy", True))
             
             st.divider()
             st.markdown("### 📢 Běžící titulky na hlavní stránce")
@@ -1068,6 +1121,7 @@ else:
                     "zakazkova": zobrazovat_zakazkova,
                     "snidane": zobrazovat_snidane,
                     "cukrovi": zobrazovat_cukrovi,
+                    "poukazy": zobrazovat_poukazy,
                     "min_ks_catering": int(min_ks_setting),
                     "bezici_text": nastaveni_titulku
                 }
